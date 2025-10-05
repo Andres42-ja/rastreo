@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Guardian Táctico — SOS Híbrido (Móvil & PC)</title>
+
+<!-- Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+  :root{
+    --bg:#040608;
+    --panel:#071219;
+    --neon:#7CFFB2;
+    --danger:#ff3b30;
+    --muted:#9fb3b8;
+    --glass: rgba(255,255,255,0.03);
+    --card-radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:radial-gradient(circle at 10% 10%, rgba(7,18,25,0.6), #020405 60%), var(--bg); color:var(--neon); font-family:'Share Tech Mono', monospace; display:flex;align-items:center;justify-content:center;padding:14px}
+  .wrap{width:100%;max-width:1100px;display:grid;grid-template-columns:380px 1fr;gap:14px}
+  @media(max-width:980px){ .wrap{grid-template-columns:1fr} }
+
+  .panel{
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border:1px solid rgba(124,255,178,0.06);
+    border-radius:var(--card-radius);
+    padding:14px;min-height:640px;box-shadow:0 10px 40px rgba(0,0,0,0.6)
+  }
+
+  header{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .brand{display:flex;flex-direction:column}
+  .title{font-size:18px;color:var(--neon);letter-spacing:1px}
+  .sub{font-size:12px;color:var(--muted)}
+
+  /* Control area */
+  .radar{width:160px;height:160px;border-radius:50%;background:radial-gradient(circle at center, rgba(124,255,178,0.06), rgba(0,0,0,0.15));border:1px solid rgba(124,255,178,0.04);position:relative;overflow:hidden;margin:auto}
+  .radar::after{content:'';position:absolute;inset:0;background:conic-gradient(rgba(124,255,178,0.06),transparent);animation:spin 6s linear infinite}
+  @keyframes spin{0%{transform:rotate(0)}100%{transform:rotate(360deg)}}
+  .radar .dot{position:absolute;width:12px;height:12px;border-radius:50%;background:var(--danger);box-shadow:0 0 12px rgba(255,59,48,0.8);left:50%;top:24%;transform:translate(-50%,-50%)}
+
+  .section{margin-top:12px}
+  label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+  input[type=text]{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(124,255,178,0.06);background:transparent;color:var(--neon);font-size:14px}
+  .row{display:flex;gap:8px;align-items:center}
+  .btn{padding:10px 12px;border-radius:10px;border:none;cursor:pointer;font-weight:800}
+  .btn.primary{background:linear-gradient(90deg,var(--neon),#5fe3ff);color:#001E1C}
+  .btn.ghost{background:transparent;border:1px solid rgba(124,255,178,0.06);color:var(--neon)}
+  .btn.danger{background:linear-gradient(90deg,var(--danger),#ff6b5a);color:#fff}
+  .small{font-size:12px;color:var(--muted)}
+
+  .contacts{margin-top:8px;display:flex;flex-direction:column;gap:8px}
+  .contact{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);border:1px solid rgba(124,255,178,0.02)}
+  .contact .meta{display:flex;flex-direction:column}
+  .contact .meta .name{font-weight:800;color:#fff}
+  .contact .meta .sub{font-size:12px;color:var(--muted)}
+
+  /* MAP area */
+  .mapCard{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border:1px solid rgba(124,255,178,0.04);border-radius:var(--card-radius);padding:10px;min-height:640px;box-shadow:0 10px 40px rgba(0,0,0,0.6)}
+  #map{height:560px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);overflow:hidden}
+
+  .hud{position:absolute;right:34px;top:24px;background:rgba(2,6,10,0.6);padding:8px;border-radius:10px;border:1px solid rgba(124,255,178,0.03);color:var(--muted);font-size:13px}
+
+  /* modal / message fallback */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:999;visibility:hidden;opacity:0;transition:all .12s}
+  .modal.show{visibility:visible;opacity:1}
+  .modal .box{background:#071219;padding:14px;border-radius:12px;border:1px solid rgba(124,255,178,0.06);width:92%;max-width:520px;color:var(--neon)}
+  .modal textarea{width:100%;height:120px;background:#001414;border:1px solid rgba(124,255,178,0.06);color:var(--neon);padding:8px;border-radius:8px;font-family:monospace}
+  .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+
+  footer{margin-top:12px;color:var(--muted);font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <!-- LEFT CONTROL PANEL -->
+  <aside class="panel" aria-label="Panel de control">
+    <header>
+      <div class="brand">
+        <div class="title">GUARDIAN TÁCTICO</div>
+        <div class="sub">Sistema de emergencia — Híbrido (móvil + PC)</div>
+      </div>
+      <div class="small">Estado: <strong id="sysState">LISTO</strong></div>
+    </header>
+
+    <div class="section" style="display:flex;flex-direction:column;align-items:center;gap:10px">
+      <div class="radar" title="Radar"><div class="dot"></div></div>
+      <div class="small">Radar táctico — local</div>
+    </div>
+
+    <div class="section">
+      <label>Contacto de emergencia</label>
+      <div class="row">
+        <input id="contactInput" type="text" placeholder="Ej: 573144085427 (sin +)" aria-label="Número de contacto"/>
+        <button id="saveContact" class="btn primary">Guardar</button>
+      </div>
+      <div class="small" style="margin-top:8px">Número guardado en el dispositivo (local).</div>
+
+      <div class="contacts" id="contactsList" aria-live="polite"></div>
+    </div>
+
+    <div class="section" style="display:flex;flex-direction:column;gap:8px;align-items:center">
+      <button id="sosBtn" class="btn danger" style="width:220px;height:80px;font-size:20px">🚨 SOS</button>
+      <div class="small">Pulsa para enviar ubicación; la app abrirá WhatsApp con el mensaje listo.</div>
+    </div>
+
+    <div class="section">
+      <label>Opciones</label>
+      <div style="display:flex;gap:8px">
+        <button id="centerBtn" class="btn ghost">Centrar mapa</button>
+        <button id="liveBtn" class="btn ghost">Compartir en vivo</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <label>Registro</label>
+      <div id="log" style="background:#001414;padding:8px;border-radius:8px;height:160px;overflow:auto;font-family:monospace;font-size:13px;color:var(--neon)"></div>
+    </div>
+  </aside>
+
+  <!-- RIGHT MAP -->
+  <main class="mapCard">
+    <div id="map"></div>
+    <div class="hud" id="hud">Coordenadas: <span id="coordText">—</span></div>
+  </main>
+</div>
+
+<!-- Modal fallback: message preview & copy -->
+<div id="modal" class="modal" aria-hidden="true">
+  <div class="box" role="dialog" aria-modal="true">
+    <h3>Mensaje preparado — enviar manualmente</h3>
+    <p class="small">Si WhatsApp no se abrió automáticamente, copia este texto y pégalo en tu app de mensajería.</p>
+    <textarea id="modalText" readonly></textarea>
+    <div class="actions">
+      <button id="copyBtn" class="btn ghost">Copiar</button>
+      <button id="closeModal" class="btn primary">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<footer>Nota: Funciona mejor en páginas servidas por HTTPS o desde localhost.</footer>
+
+<script>
+/* =======================
+   Guardian Táctico - Hybrid SOS
+   - Opens WhatsApp app on mobile or WhatsApp Web on desktop.
+   - Uses window.open('') during user click to avoid popup blocking.
+   - Shows fallback modal with copyable message if redirect blocked.
+   ======================= */
+
+const CONTACTS_KEY = 'guardian_tactic_contact_v1';
+const contactInput = document.getElementById('contactInput');
+const saveContactBtn = document.getElementById('saveContact');
+const contactsListEl = document.getElementById('contactsList');
+const logEl = document.getElementById('log');
+const sysState = document.getElementById('sysState');
+
+const sosBtn = document.getElementById('sosBtn');
+const centerBtn = document.getElementById('centerBtn');
+const liveBtn = document.getElementById('liveBtn');
+
+const modal = document.getElementById('modal');
+const modalText = document.getElementById('modalText');
+const copyBtn = document.getElementById('copyBtn');
+const closeModal = document.getElementById('closeModal');
+
+let contact = localStorage.getItem(CONTACTS_KEY) || '';
+let map, marker, pathPoly;
+let watchId = null;
+let lastPos = null;
+
+// ------------------ Utilities ------------------
+function log(msg, type='info'){
+  const d = document.createElement('div');
+  d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  d.style.color = type==='err' ? '#ff8a8a' : 'var(--neon)';
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function saveContact(val){
+  contact = val;
+  if(val) localStorage.setItem(CONTACTS_KEY, val);
+  else localStorage.removeItem(CONTACTS_KEY);
+  renderContact();
+  log(val ? `Contacto guardado: ${val}` : 'Contacto eliminado');
+}
+function renderContact(){
+  contactsListEl.innerHTML = '';
+  if(!contact){
+    contactsListEl.innerHTML = '<div class="small">No hay contacto guardado.</div>';
+    contactInput.value = '';
+    return;
+  }
+  contactInput.value = contact;
+  const cdiv = document.createElement('div');
+  cdiv.className = 'contact';
+  cdiv.innerHTML = `<div class="meta"><div class="name">Contacto principal</div><div class="sub">${contact}</div></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn ghost" onclick="copyToClipboard('${contact}')">Copiar</button>
+      <button class="btn ghost" onclick="removeContact()">Eliminar</button>
+    </div>`;
+  contactsListEl.appendChild(cdiv);
+}
+function copyToClipboard(text){
+  navigator.clipboard.writeText(text).then(()=>{ alert('Copiado: ' + text); }).catch(()=>{ prompt('Copia manualmente:', text); });
+}
+function removeContact(){ if(confirm('Eliminar contacto?')) { saveContact(''); } }
+
+// -------------- Map & Geolocation --------------
+function initMap(){
+  map = L.map('map', { zoomControl:true }).setView([4.6097, -74.0817], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'' }).addTo(map);
+  marker = L.marker([4.6097, -74.0817], { title: 'Tu posición' }).addTo(map);
+  pathPoly = L.polyline([], { color: '#ff3b30' }).addTo(map);
+  updateHud('—');
+  log('Mapa inicializado');
+}
+function updateHud(text){ document.getElementById('coordText').textContent = text; }
+
+async function getPositionOnce({timeout=12000} = {}){
+  if(!('geolocation' in navigator)) throw new Error('Geolocalización no disponible');
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy:true, timeout, maximumAge:5000 });
+  });
+}
+function applyPosition(coords){
+  lastPos = coords;
+  const lat = coords.latitude;
+  const lon = coords.longitude;
+  marker.setLatLng([lat, lon]);
+  pathPoly.addLatLng([lat, lon]);
+  map.setView([lat, lon], 16);
+  updateHud(`${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+  log(`Posición: ${lat.toFixed(6)}, ${lon.toFixed(6)} (acc ${Math.round(coords.accuracy||0)}m)`);
+}
+
+// live watch toggling
+function startLive(){
+  if(watchId!==null){ stopLive(); return; }
+  if(!('geolocation' in navigator)){ alert('Geolocalización no disponible'); return; }
+  watchId = navigator.geolocation.watchPosition(p=>{
+    applyPosition(p.coords);
+    sysState.textContent = 'COMPARTIENDO';
+  }, e=>{ log('Error live: ' + e.message, 'err'); }, { enableHighAccuracy:true, maximumAge:2000, timeout:10000 });
+  liveBtn.textContent = '■ Detener vivo';
+  liveBtn.classList.add('danger');
+  log('Compartir en vivo iniciado');
+}
+function stopLive(){
+  if(watchId!==null){ navigator.geolocation.clearWatch(watchId); watchId=null; liveBtn.textContent='Compartir en vivo'; liveBtn.classList.remove('danger'); sysState.textContent='LISTO'; log('Compartir en vivo detenido'); }
+}
+
+// -------------- SOS logic (user flow safe from popup block) --------------
+// Strategy:
+// 1) On user click, open a blank window/tab (tempWin). This is allowed as user gesture.
+// 2) Request geolocation async. When we have coords, build WA URL and set tempWin.location = url
+// 3) If anything fails, show modal with the message for manual copy.
+
+function isMobileDevice(){
+  return /Android|iPhone|iPad|iPod|Opera Mini|IEMobile|WPDesktop/i.test(navigator.userAgent);
+}
+
+function buildWhatsAppUrl(number, text){
+  // number: digits only, international (no +)
+  const encoded = encodeURIComponent(text);
+  if(isMobileDevice()){
+    // mobile: open app via wa.me
+    return `https://wa.me/${encodeURIComponent(number)}?text=${encoded}`;
+  } else {
+    // desktop: open web.whatsapp (use web URL with phone param)
+    return `https://web.whatsapp.com/send?phone=${encodeURIComponent(number)}&text=${encoded}`;
+  }
+}
+
+async function handleSOS(){
+  if(!contact){ alert('Configura primero el contacto de emergencia.'); return; }
+  log('SOS: Iniciada por usuario');
+  sysState.textContent = 'SOS - OBTENIENDO POSICIÓN';
+  // 1) open temp window/tab immediately to avoid popup blocking
+  let tempWin = null;
+  try{
+    tempWin = window.open('about:blank', '_blank');
+    if(!tempWin){ // blocked
+      log('Apertura de ventana bloqueada por el navegador', 'err');
+      tempWin = null;
+    }
+  }catch(e){ tempWin = null; log('Error abriendo ventana: '+ e.message, 'err'); }
+
+  // 2) get position
+  try{
+    const pos = await getPositionOnce({ timeout: 15000 });
+    applyPosition(pos.coords);
+    const lat = pos.coords.latitude.toFixed(6);
+    const lon = pos.coords.longitude.toFixed(6);
+    const maps = `https://www.google.com/maps?q=${lat},${lon}`;
+    const text = `🚨 *EMERGENCIA* 🚨\nNecesito ayuda urgente.\nUbicación: ${maps}\nCoordenadas: ${lat}, ${lon}\nID:${Date.now().toString(36)}`;
+    const waUrl = buildWhatsAppUrl(contact, text);
+
+    // 3) if tempWin available, redirect it; else attempt to open normally; else show modal fallback
+    if(tempWin){
+      tempWin.location = waUrl;
+      sysState.textContent = 'WhatsApp abierto — confirma envío';
+      log('WhatsApp cargando en nueva pestaña/ventana');
+    } else {
+      // try direct open (may be blocked)
+      const w = window.open(waUrl, '_blank');
+      if(w){
+        sysState.textContent = 'WhatsApp abierto — confirma envío';
+        log('WhatsApp abierto en nueva pestaña');
+      } else {
+        // fallback: show modal with message and copy option
+        sysState.textContent = 'No se pudo abrir WhatsApp automáticamente';
+        modalText.value = text;
+        showModal();
+        log('Mostrar mensaje para copiar manualmente', 'err');
+      }
+    }
+  }catch(err){
+    sysState.textContent = 'Error obteniendo ubicación';
+    log('Error geolocalización: ' + (err && err.message ? err.message : err), 'err');
+    // cleanup tempWin
+    if(tempWin){ try{ tempWin.close(); }catch(e){} }
+    alert('No se pudo obtener la ubicación. Asegúrate de permitir permisos y de usar HTTPS.');
+  }
+}
+
+// -------------- Modal helpers --------------
+function showModal(){ modal.classList.add('show'); modal.setAttribute('aria-hidden','false'); }
+function hideModal(){ modal.classList.remove('show'); modal.setAttribute('aria-hidden','true'); }
+copyBtn.addEventListener('click', async ()=> {
+  try{ await navigator.clipboard.writeText(modalText.value); alert('Copiado al portapapeles'); }catch(e){ prompt('Copia manualmente el texto:', modalText.value); }
+});
+closeModal.addEventListener('click', hideModal);
+
+// -------------- Event wiring --------------
+saveContactBtn.addEventListener('click', ()=> {
+  const v = contactInput.value.trim().replace(/[^\d]/g,'');
+  if(!v){ alert('Ingresa un número válido'); return; }
+  saveContact(v);
+});
+sosBtn.addEventListener('click', handleSOS);
+centerBtn.addEventListener('click', ()=> { if(lastPos) map.setView([lastPos.latitude, lastPos.longitude], 16); else map.setView([4.6097, -74.0817], 13); });
+liveBtn.addEventListener('click', ()=> { if(watchId===null) startLive(); else stopLive(); });
+
+// -------------- Init --------------
+function init(){
+  if(localStorage.getItem(CONTACTS_KEY)) contact = localStorage.getItem(CONTACTS_KEY);
+  renderContact();
+  initMap();
+  log('Sistema cargado. Listo para SOS.');
+}
+function initMap(){
+  map = L.map('map').setView([4.6097, -74.0817], 13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19, attribution:''}).addTo(map);
+  marker = L.marker([4.6097, -74.0817]).addTo(map);
+  pathPoly = L.polyline([], { color: '#ff3b30' }).addTo(map);
+}
+
+init();
+
+</script>
+</body>
+</html>
+
+
+
+
+
